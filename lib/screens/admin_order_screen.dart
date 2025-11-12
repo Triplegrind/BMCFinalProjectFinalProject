@@ -12,10 +12,19 @@ class AdminOrderScreen extends StatefulWidget {
 class _AdminOrderScreenState extends State<AdminOrderScreen> {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  Future<void> _updateOrderStatus(String orderId, String newStatus) async {
+  Future<void> _updateOrderStatus(
+      String orderId, String newStatus, String userId) async {
     try {
       await _firestore.collection('orders').doc(orderId).update({
         'status': newStatus,
+      });
+      await _firestore.collection('notifications').add({
+        'userId': userId,
+        'title': 'Order Status Updated',
+        'body': 'Your order ($orderId) has been updated to "$newStatus".',
+        'orderId': orderId,
+        'createdAt': FieldValue.serverTimestamp(),
+        'isRead': false,
       });
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -29,10 +38,10 @@ class _AdminOrderScreenState extends State<AdminOrderScreen> {
     }
   }
 
-  void _showStatusDialog(String orderId, String currentStatus) {
+  void _showStatusDialog(String orderId, String currentStatus, String userId) {
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         const statuses = [
           'Pending',
           'Processing',
@@ -50,15 +59,15 @@ class _AdminOrderScreenState extends State<AdminOrderScreen> {
                 trailing:
                     currentStatus == status ? const Icon(Icons.check) : null,
                 onTap: () {
-                  _updateOrderStatus(orderId, status);
-                  Navigator.of(context).pop();
+                  _updateOrderStatus(orderId, status, userId);
+                  Navigator.of(dialogContext).pop();
                 },
               );
             }).toList(),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('Close'),
             ),
           ],
@@ -98,8 +107,15 @@ class _AdminOrderScreenState extends State<AdminOrderScreen> {
               final Timestamp? timestamp = orderData['createdAt'] as Timestamp?;
               final String formattedDate = timestamp != null
                   ? DateFormat('MM/dd/yyyy hh:mm a').format(timestamp.toDate())
-                  : 'Pending timestamp';
-              final String status = (orderData['status'] ?? 'Pending') as String;
+                  : 'No date';
+              final String status =
+                  (orderData['status'] as String?) ?? 'Unknown';
+              final double totalPrice =
+                  (orderData['totalPrice'] as num?)?.toDouble() ?? 0.0;
+              final int itemCount =
+                  (orderData['itemCount'] as num?)?.toInt() ?? 0;
+              final String userId =
+                  (orderData['userId'] as String?) ?? 'Unknown';
 
               return Card(
                 margin: const EdgeInsets.all(8.0),
@@ -112,8 +128,8 @@ class _AdminOrderScreenState extends State<AdminOrderScreen> {
                     ),
                   ),
                   subtitle: Text(
-                    'User: ${orderData['userId']}\n'
-                    'Total: ₱${(orderData['totalPrice'] as num).toDouble().toStringAsFixed(2)} | Date: $formattedDate',
+                    'User: $userId\n'
+                    'Items: $itemCount | Total: ₱${totalPrice.toStringAsFixed(2)} | Date: $formattedDate',
                   ),
                   isThreeLine: true,
                   trailing: Chip(
@@ -135,7 +151,7 @@ class _AdminOrderScreenState extends State<AdminOrderScreen> {
                                     ? Colors.green
                                     : Colors.red,
                   ),
-                  onTap: () => _showStatusDialog(order.id, status),
+                  onTap: () => _showStatusDialog(order.id, status, userId),
                 ),
               );
             },

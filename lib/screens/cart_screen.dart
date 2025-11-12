@@ -1,5 +1,5 @@
 import 'package:ecommerce_app/providers/cart_provider.dart';
-import 'package:ecommerce_app/screens/order_success_screen.dart'; // NEW: Navigate after placing order
+import 'package:ecommerce_app/screens/payment_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,48 +11,83 @@ class CartScreen extends StatefulWidget {
 }
 
 class _CartScreenState extends State<CartScreen> {
-  // NEW: Track when we are placing the order to show a spinner
-  bool _isLoading = false;
+  final Set<String> _selectedItemIds = {};
 
   @override
   Widget build(BuildContext context) {
-    // 1. Get the cart. This time, we *want* to listen (default)
-    //    so this screen rebuilds when we remove an item.
     final cart = Provider.of<CartProvider>(context);
+    final selectedItems = cart.items
+        .where((item) => _selectedItemIds.contains(item.id))
+        .toList();
+    final subtotal = selectedItems.fold<double>(
+        0.0, (total, item) => total + (item.price * item.quantity));
+    final vat = subtotal * 0.12;
+    final total = subtotal + vat;
+    final allSelected =
+        cart.items.isNotEmpty && selectedItems.length == cart.items.length;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Your Cart'),
       ),
       body: Column(
         children: [
-          // 2. The list of items
+          if (cart.items.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              child: CheckboxListTile(
+                value: allSelected,
+                onChanged: (value) {
+                  setState(() {
+                    if (value == true) {
+                      _selectedItemIds
+                        ..clear()
+                        ..addAll(cart.items.map((item) => item.id));
+                    } else {
+                      _selectedItemIds.clear();
+                    }
+                  });
+                },
+                title: const Text('Select All'),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+            ),
           Expanded(
-            // 3. If cart is empty, show a message
             child: cart.items.isEmpty
                 ? const Center(child: Text('Your cart is empty.'))
                 : ListView.builder(
                     itemCount: cart.items.length,
                     itemBuilder: (context, index) {
                       final cartItem = cart.items[index];
-                      // 4. A ListTile to show item details
+                      final isSelected =
+                          _selectedItemIds.contains(cartItem.id);
                       return ListTile(
-                        leading: CircleAvatar(
-                          // Show a mini-image (or first letter)
-                          child: Text(cartItem.name[0]),
+                        leading: Checkbox(
+                          value: isSelected,
+                          onChanged: (value) {
+                            setState(() {
+                              if (value == true) {
+                                _selectedItemIds.add(cartItem.id);
+                              } else {
+                                _selectedItemIds.remove(cartItem.id);
+                              }
+                            });
+                          },
                         ),
                         title: Text(cartItem.name),
                         subtitle: Text('Qty: ${cartItem.quantity}'),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            // 5. Total for this item
                             Text(
-                              '₱${(cartItem.price * cartItem.quantity).toStringAsFixed(2)}'),
-                            // 6. Remove button
+                              '₱${(cartItem.price * cartItem.quantity).toStringAsFixed(2)}',
+                            ),
                             IconButton(
                               icon: const Icon(Icons.delete, color: Colors.red),
                               onPressed: () {
-                                // 7. Call the removeItem function
+                                setState(() {
+                                  _selectedItemIds.remove(cartItem.id);
+                                });
                                 cart.removeItem(cartItem.id);
                               },
                             ),
@@ -62,73 +97,88 @@ class _CartScreenState extends State<CartScreen> {
                     },
                   ),
           ),
-          
-          // 8. The Total Price Summary
           Card(
             margin: const EdgeInsets.all(16),
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Column(
                 children: [
-                  const Text(
-                    'Total:',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Subtotal:', style: TextStyle(fontSize: 16)),
+                      Text(
+                        '₱${subtotal.toStringAsFixed(2)}',
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                    ],
                   ),
-                  Text(
-                    '₱${cart.totalPrice.toStringAsFixed(2)}',
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('VAT (12%):', style: TextStyle(fontSize: 16)),
+                      Text(
+                        '₱${vat.toStringAsFixed(2)}',
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 20, thickness: 1),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Total:',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        '₱${total.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
           ),
-
-          // NEW: Button to place the order and show success screen
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size.fromHeight(50),
               ),
-              onPressed: (_isLoading || cart.items.isEmpty)
+              onPressed: selectedItems.isEmpty
                   ? null
-                  : () async {
-                      setState(() {
-                        _isLoading = true;
-                      });
-                      try {
-                        final cartProvider =
-                            Provider.of<CartProvider>(context, listen: false);
-                        await cartProvider.placeOrder();
-                        await cartProvider.clearCart();
-
-                        // Navigate away from cart so the user sees the success screen
-                        if (!mounted) return;
-                        Navigator.of(context).pushAndRemoveUntil(
-                          MaterialPageRoute(
-                            builder: (context) => const OrderSuccessScreen(),
+                  : () {
+                      final itemsForCheckout = selectedItems
+                          .map(
+                            (item) => CartItem(
+                              id: item.id,
+                              name: item.name,
+                              price: item.price,
+                              quantity: item.quantity,
+                            ),
+                          )
+                          .toList();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => PaymentScreen(
+                            items: itemsForCheckout,
+                            subtotal: subtotal,
+                            vat: vat,
+                            totalAmount: total,
                           ),
-                          (route) => false,
-                        );
-                      } catch (e) {
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Failed to place order: $e')),
-                        );
-                      } finally {
-                        if (mounted) {
-                          setState(() {
-                            _isLoading = false;
-                          });
-                        }
-                      }
+                        ),
+                      );
                     },
-              child: _isLoading
-                  ? const CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                    )
-                  : const Text('Place Order'),
+              child: const Text('Proceed to Payment'),
             ),
           ),
         ],
@@ -136,5 +186,3 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 }
-
-

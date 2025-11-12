@@ -58,25 +58,26 @@ class CartProvider with ChangeNotifier {
   // 3. A public "getter" to let widgets *read* the list of items
   List<CartItem> get items => _items;
   // 4. A public "getter" to calculate the total number of items
-  int get itemCount {
-    int total = 0;
-    for (var item in _items) {
-      total += item.quantity;
-    }
-    return total;
-  }
-  // 5. A public "getter" to calculate the total price
-  double get totalPrice {
-    double total = 0.0;
-    for (var item in _items) {
-      total += (item.price * item.quantity);
-    }
-    return total;
+  int get itemCount => _items.fold(0, (total, item) => total + item.quantity);
+
+  // 5. Subtotal before VAT (previously totalPrice)
+  double get subtotal =>
+      _items.fold(0.0, (total, item) => total + (item.price * item.quantity));
+
+  // 6. VAT amount (12% of subtotal)
+  double get vat => subtotal * 0.12;
+
+  // 7. Final amount including VAT
+  double get totalPriceWithVat => subtotal + vat;
+
+  // NEW: Empty constructor so we can control initialization timing
+  CartProvider() {
+    print('CartProvider created.');
   }
 
-  // NEW: As soon as this provider is created, listen for auth changes
-  CartProvider() {
-    print('CartProvider initialized');
+  // NEW: Call this AFTER creating the provider to start listening to auth changes
+  void initializeAuthListener() {
+    print('CartProvider auth listener initialized');
     _authSubscription = _auth.authStateChanges().listen((User? user) {
       if (user == null) {
         // User logged out: clear everything so UI resets
@@ -133,15 +134,17 @@ class CartProvider with ChangeNotifier {
     }
   }
   // 6. The main logic: "Add Item to Cart"
-  void addItem(String id, String name, double price) {
+  void addItem(String id, String name, double price, int quantity) {
     // 7. Check if the item is already in the cart
     var index = _items.indexWhere((item) => item.id == id);
     if (index != -1) {
       // 8. If YES: just increase the quantity
-      _items[index].quantity++;
+      _items[index].quantity += quantity;
     } else {
       // 9. If NO: add it to the list as a new item
-      _items.add(CartItem(id: id, name: name, price: price));
+      _items.add(
+        CartItem(id: id, name: name, price: price, quantity: quantity),
+      );
     }
     // NEW: Persist the updated cart for this user
     _saveCart();
@@ -163,12 +166,16 @@ class CartProvider with ChangeNotifier {
     }
     try {
       final cartData = _items.map((item) => item.toJson()).toList();
-      final double total = totalPrice;
+      final double sub = subtotal;
+      final double v = vat;
+      final double total = totalPriceWithVat;
       final int count = itemCount;
 
       await _firestore.collection('orders').add({
         'userId': _userId,
         'items': cartData,
+        'subtotal': sub,
+        'vat': v,
         'totalPrice': total,
         'itemCount': count,
         'status': 'Pending',
@@ -177,6 +184,36 @@ class CartProvider with ChangeNotifier {
       print('Order placed for $_userId with $count items.');
     } catch (e) {
       print('Error placing order: $e');
+      throw e;
+    }
+  }
+
+  Future<void> placeOrderWithItems(List<CartItem> items) async {
+    if (_userId == null || items.isEmpty) {
+      throw Exception('No items selected or user is not logged in.');
+    }
+    try {
+      final cartData = items.map((item) => item.toJson()).toList();
+      final double sub = items.fold(
+          0.0, (total, item) => total + (item.price * item.quantity));
+      final double v = sub * 0.12;
+      final double total = sub + v;
+      final int count =
+          items.fold(0, (total, item) => total + item.quantity);
+
+      await _firestore.collection('orders').add({
+        'userId': _userId,
+        'items': cartData,
+        'subtotal': sub,
+        'vat': v,
+        'totalPrice': total,
+        'itemCount': count,
+        'status': 'Pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      print('Order placed for $_userId with $count selected items.');
+    } catch (e) {
+      print('Error placing selected order: $e');
       throw e;
     }
   }
@@ -192,6 +229,22 @@ class CartProvider with ChangeNotifier {
         print('Firestore cart cleared.');
       } catch (e) {
         print('Error clearing Firestore cart: $e');
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> removeItemsByIds(List<String> ids) async {
+    if (ids.isEmpty) return;
+    _items.removeWhere((item) => ids.contains(item.id));
+    if (_userId != null) {
+      try {
+        await _firestore.collection('userCarts').doc(_userId).set({
+          'cartItems': _items.map((item) => item.toJson()).toList(),
+        });
+        print('Removed selected items from Firestore cart.');
+      } catch (e) {
+        print('Error removing selected items: $e');
       }
     }
     notifyListeners();

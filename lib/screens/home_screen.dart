@@ -2,6 +2,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart'; // 1. ADD THIS IMPORT
 import 'package:ecommerce_app/screens/admin_panel_screen.dart'; // 2. ADD THIS
 import 'package:ecommerce_app/screens/order_history_screen.dart'; // NEW: For "My Orders" screen
+import 'package:ecommerce_app/screens/profile_screen.dart'; // NEW: Navigate to profile
+import 'package:ecommerce_app/screens/chat_screen.dart'; // NEW: Chat screen
 import 'package:ecommerce_app/widgets/product_card.dart'; // 1. ADD THIS IMPORT
 import 'package:ecommerce_app/screens/product_detail_screen.dart'; // 1. ADD THIS IMPORT
 import 'package:ecommerce_app/providers/cart_provider.dart'; // 1. ADD THIS
@@ -9,6 +11,7 @@ import 'package:ecommerce_app/screens/cart_screen.dart'; // 2. ADD THIS
 import 'package:provider/provider.dart'; // 3. ADD THIS
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:ecommerce_app/widgets/notification_icon.dart'; // NEW: Notifications badge
 
 // 3. Change StatelessWidget to StatefulWidget
 class HomeScreen extends StatefulWidget {
@@ -26,9 +29,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // 1. A state variable to hold the user's role. Default to 'user'.
   String _userRole = 'user';
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  String _sortOption = 'newest';
 
   // 2. Get the current user from Firebase Auth
   final User? _currentUser = FirebaseAuth.instance.currentUser;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   // 3. This function runs ONCE when the screen is first created
   @override
@@ -63,21 +70,20 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // 10. Move the _signOut function inside this class
-  Future<void> _signOut() async {
-    try {
-      await FirebaseAuth.instance.signOut();
-    } catch (e) {
-      print('Error signing out: $e');
-    }
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        // 1. Use the _currentUser variable we defined
-        title: Text(_currentUser != null ? 'Welcome, ${_currentUser!.email}' : 'Home'),
+        title: Image.asset(
+          'assets/images/appstore.png',
+          height: 40,
+        ),
         actions: [
           
           // 1. --- ADD THIS NEW WIDGET ---
@@ -107,6 +113,8 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
           
+          const NotificationIcon(),
+
           // NEW: Let users jump straight to their order history
           IconButton(
             icon: const Icon(Icons.receipt_long),
@@ -137,88 +145,207 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
           
-          // 4. The logout button (always visible)
+          // 4. Profile button
           IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
-            onPressed: _signOut, // 5. Call our _signOut function
+            icon: const Icon(Icons.person_outline),
+            tooltip: 'Profile',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (context) => const ProfileScreen(),
+                ),
+              );
+            },
           ),
         ],
       ),
-      // 1. REPLACE THE OLD "body: Center(...)" WITH THIS:
-      body: StreamBuilder<QuerySnapshot>(
-        
-        // 2. This is our query to Firestore
-        stream: FirebaseFirestore.instance
-            .collection('products')
-            .orderBy('createdAt', descending: true) // 3. Show newest first
-            .snapshots(),
-            
-        // 4. The builder runs every time new data arrives from the stream
-        builder: (context, snapshot) {
-          
-          // 5. STATE 1: While data is loading
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          
-          // 6. STATE 2: If an error occurs
-          if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
-          }
-          // 7. STATE 3: If there's no data (or no products)
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            return const Center(
-              child: Text('No products found. Add some in the Admin Panel!'),
-            );
-          }
-          // 8. STATE 4: We have data!
-          // Get the list of product documents from the snapshot
-          final products = snapshot.data!.docs;
-          // 9. Use GridView.builder for a 2-column grid
-          return GridView.builder(
-            padding: const EdgeInsets.all(10.0),
-            
-            // 10. This configures the grid
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2, // 2 columns
-              crossAxisSpacing: 10, // Horizontal space between cards
-              mainAxisSpacing: 10, // Vertical space between cards
-              childAspectRatio: 3 / 4, // Makes cards taller than wide
-            ),
-            
-            itemCount: products.length,
-            itemBuilder: (context, index) {
-              // 1. Get the whole document
-              final productDoc = products[index];
-              // 2. Get the data map
-              final productData = productDoc.data() as Map<String, dynamic>;
-              
-              // 3. Find your old ProductCard
-              return ProductCard(
-                productName: productData['name'],
-                price: productData['price'],
-                imageUrl: productData['imageUrl'],
-                
-                // 4. --- THIS IS THE NEW PART ---
-                //    Add the onTap property
-                onTap: () {
-                  // 5. Navigate to the new screen
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => ProductDetailScreen(
-                        // 6. Pass the data to the new screen
-                        productData: productData,
-                        productId: productDoc.id, // 7. Pass the unique ID!
-                      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: _searchController,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Search products...',
+                  ),
+                  onChanged: (value) {
+                    setState(() {
+                      _searchQuery = value.toLowerCase();
+                    });
+                  },
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Sort by:',
+                      style: TextStyle(fontWeight: FontWeight.bold),
                     ),
+                    DropdownButton<String>(
+                      value: _sortOption,
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _sortOption = value;
+                        });
+                      },
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'newest',
+                          child: Text('Newest'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'oldest',
+                          child: Text('Oldest'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'priceHigh',
+                          child: Text('Price: High to Low'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'priceLow',
+                          child: Text('Price: Low to High'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('products')
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(child: Text('Error: ${snapshot.error}'));
+                }
+                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                  return const Center(
+                    child:
+                        Text('No products found. Add some in the Admin Panel!'),
                   );
-                },
-              );
-            },
-          );
-        },
+                }
+
+                final docs = snapshot.data!.docs;
+                final filtered = docs.where((doc) {
+                  final data = doc.data() as Map<String, dynamic>;
+                  final name = (data['name'] ?? '').toString().toLowerCase();
+                  return name.contains(_searchQuery);
+                }).toList();
+
+                filtered.sort((a, b) {
+                  final dataA = a.data() as Map<String, dynamic>;
+                  final dataB = b.data() as Map<String, dynamic>;
+                  final dateA = (dataA['createdAt'] as Timestamp?)
+                          ?.toDate() ??
+                      DateTime.fromMillisecondsSinceEpoch(0);
+                  final dateB = (dataB['createdAt'] as Timestamp?)
+                          ?.toDate() ??
+                      DateTime.fromMillisecondsSinceEpoch(0);
+                  switch (_sortOption) {
+                    case 'oldest':
+                      return dateA.compareTo(dateB);
+                    case 'priceHigh':
+                      final priceA =
+                          (dataA['price'] as num?)?.toDouble() ?? 0.0;
+                      final priceB =
+                          (dataB['price'] as num?)?.toDouble() ?? 0.0;
+                      return priceB.compareTo(priceA);
+                    case 'priceLow':
+                      final priceA =
+                          (dataA['price'] as num?)?.toDouble() ?? 0.0;
+                      final priceB =
+                          (dataB['price'] as num?)?.toDouble() ?? 0.0;
+                      return priceA.compareTo(priceB);
+                    case 'newest':
+                    default:
+                      return dateB.compareTo(dateA);
+                  }
+                });
+
+                if (filtered.isEmpty) {
+                  return const Center(child: Text('No products match search.'));
+                }
+
+                return GridView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 3 / 4,
+                  ),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) {
+                    final productDoc = filtered[index];
+                    final productData =
+                        productDoc.data() as Map<String, dynamic>;
+                    return ProductCard(
+                      productName: productData['name'],
+                      price: productData['price'],
+                      imageUrl: productData['imageUrl'],
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => ProductDetailScreen(
+                              productData: productData,
+                              productId: productDoc.id,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
+      floatingActionButton: _userRole == 'user' && _currentUser != null
+          ? StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: _firestore
+                  .collection('chats')
+                  .doc(_currentUser!.uid)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                int unreadCount = 0;
+                if (snapshot.hasData && snapshot.data!.data() != null) {
+                  final data = snapshot.data!.data()!;
+                  unreadCount = (data['unreadByUserCount'] as int?) ?? 0;
+                }
+                return Badge(
+                  label: Text('$unreadCount'),
+                  isLabelVisible: unreadCount > 0,
+                  child: FloatingActionButton.extended(
+                    icon: const Icon(Icons.support_agent),
+                    label: const Text('Contact Admin'),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => ChatScreen(
+                            chatRoomId: _currentUser!.uid,
+                            userName: _currentUser!.email,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            )
+          : null,
     );
   }
 }

@@ -1,50 +1,58 @@
-import 'package:flutter/material.dart';
 import 'package:ecommerce_app/providers/cart_provider.dart'; // 1. ADD THIS
 import 'package:provider/provider.dart'; // 2. ADD THIS
-
-// 1. This is a new StatelessWidget
-class ProductDetailScreen extends StatelessWidget {
+import 'package:flutter/material.dart';
   
-  // 2. We will pass in the product's data (the map)
+class ProductDetailScreen extends StatefulWidget {
   final Map<String, dynamic> productData;
-  // 3. We'll also pass the unique product ID (critical for 'Add to Cart' later)
   final String productId;
-  // 4. The constructor takes both parameters
+
   const ProductDetailScreen({
     super.key,
     required this.productData,
     required this.productId,
   });
+
+  @override
+  State<ProductDetailScreen> createState() => _ProductDetailScreenState();
+}
+
+class _ProductDetailScreenState extends State<ProductDetailScreen> {
+  int _quantity = 1;
+
+  void _incrementQuantity() {
+    setState(() {
+      _quantity++;
+    });
+  }
+
+  void _decrementQuantity() {
+    if (_quantity > 1) {
+      setState(() {
+        _quantity--;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    
-    // 1. Extract data from the map for easier use
-    final String name = productData['name'];
-    final String description = productData['description'];
-    final String imageUrl = productData['imageUrl'];
-    final double price = productData['price'];
-    // 2. The main screen widget
-    // 1. ADD THIS LINE: Get the CartProvider
-    // We set listen: false because we are not rebuilding, just calling a function
+    final String name = widget.productData['name'];
+    final String description = widget.productData['description'];
+    final String imageUrl = widget.productData['imageUrl'];
+    final double price = widget.productData['price'];
     final cart = Provider.of<CartProvider>(context, listen: false);
+
     return Scaffold(
       appBar: AppBar(
-        // 3. Show the product name in the top bar
         title: Text(name),
       ),
-      // 4. This allows scrolling if the description is very long
       body: SingleChildScrollView(
         child: Column(
-          // 5. Make children fill the width
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            
-            // 6. The large product image
             Image.network(
               imageUrl,
-              height: 300, // Give it a fixed height
-              fit: BoxFit.cover, // Make it fill the space
-              // 7. Add the same loading/error builders as the card
+              height: 300,
+              fit: BoxFit.cover,
               loadingBuilder: (context, child, loadingProgress) {
                 if (loadingProgress == null) return child;
                 return const SizedBox(
@@ -59,15 +67,11 @@ class ProductDetailScreen extends StatelessWidget {
                 );
               },
             ),
-            
-            // 8. A Padding widget to contain all the text
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  
-                  // 9. Product Name (large font)
                   Text(
                     name,
                     style: const TextStyle(
@@ -76,22 +80,17 @@ class ProductDetailScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  // 10. Price (large font, different color)
                   Text(
                     '₱${price.toStringAsFixed(2)}',
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w600,
                       color: Colors.deepPurple,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  
-                  // 11. A horizontal dividing line
                   const Divider(thickness: 1),
                   const SizedBox(height: 16),
-                  
-                  // 12. The full description
                   Text(
                     'About this item',
                     style: Theme.of(context).textTheme.titleLarge,
@@ -101,22 +100,47 @@ class ProductDetailScreen extends StatelessWidget {
                     description,
                     style: const TextStyle(
                       fontSize: 16,
-                      height: 1.5, // Adds line spacing for readability
+                      height: 1.5,
                     ),
                   ),
                   const SizedBox(height: 30),
-                  // 13. The "Add to Cart" button (UI ONLY)
-                  // It doesn't do anything... yet.
+                  const SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton.filledTonal(
+                        icon: const Icon(Icons.remove),
+                        onPressed: _decrementQuantity,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Text(
+                          '$_quantity',
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      IconButton.filled(
+                        icon: const Icon(Icons.add),
+                        onPressed: _incrementQuantity,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
                   ElevatedButton.icon(
                     onPressed: () {
-                      // 4. THIS IS THE NEW LOGIC!
-                      // Call the addItem function from our provider
-                      cart.addItem(productId, name, price);
-                      // 5. Show a confirmation pop-up
+                      cart.addItem(
+                        widget.productId,
+                        name,
+                        price,
+                        _quantity,
+                      );
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Added to cart!'),
-                          duration: Duration(seconds: 2),
+                        SnackBar(
+                          content: Text('Added $_quantity x $name to cart!'),
+                          duration: const Duration(seconds: 2),
                         ),
                       );
                     },
@@ -136,5 +160,3 @@ class ProductDetailScreen extends StatelessWidget {
     );
   }
 }
-
-
