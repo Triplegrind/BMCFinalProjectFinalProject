@@ -25,7 +25,7 @@ class OrderCard extends StatelessWidget {
         padding: const EdgeInsets.all(12.0),
         child: ListTile(
           title: Text(
-            'Total: ₱${(orderData['totalPrice'] as num).toDouble().toStringAsFixed(2)}',
+            'Total: PHP ${(orderData['totalPrice'] as num).toDouble().toStringAsFixed(2)}',
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
           ),
           subtitle: Text(

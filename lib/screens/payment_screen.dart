@@ -65,10 +65,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
   @override
   Widget build(BuildContext context) {
     final String formattedTotal =
-        '₱${widget.totalAmount.toStringAsFixed(2)}';
+        'PHP ${widget.totalAmount.toStringAsFixed(2)}';
     final String formattedSubtotal =
-        '₱${widget.subtotal.toStringAsFixed(2)}';
-    final String formattedVat = '₱${widget.vat.toStringAsFixed(2)}';
+        'PHP ${widget.subtotal.toStringAsFixed(2)}';
+    final String formattedVat = 'PHP ${widget.vat.toStringAsFixed(2)}';
 
     return Scaffold(
       appBar: AppBar(

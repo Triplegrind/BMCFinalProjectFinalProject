@@ -80,7 +80,7 @@ class _CartScreenState extends State<CartScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '₱${(cartItem.price * cartItem.quantity).toStringAsFixed(2)}',
+                              'PHP ${(cartItem.price * cartItem.quantity).toStringAsFixed(2)}',
                             ),
                             IconButton(
                               icon: const Icon(Icons.delete, color: Colors.red),
@@ -108,7 +108,7 @@ class _CartScreenState extends State<CartScreen> {
                     children: [
                       const Text('Subtotal:', style: TextStyle(fontSize: 16)),
                       Text(
-                        '₱${subtotal.toStringAsFixed(2)}',
+                        'PHP ${subtotal.toStringAsFixed(2)}',
                         style: const TextStyle(fontSize: 16),
                       ),
                     ],
@@ -119,7 +119,7 @@ class _CartScreenState extends State<CartScreen> {
                     children: [
                       const Text('VAT (12%):', style: TextStyle(fontSize: 16)),
                       Text(
-                        '₱${vat.toStringAsFixed(2)}',
+                        'PHP ${vat.toStringAsFixed(2)}',
                         style: const TextStyle(fontSize: 16),
                       ),
                     ],
@@ -136,7 +136,7 @@ class _CartScreenState extends State<CartScreen> {
                         ),
                       ),
                       Text(
-                        '₱${total.toStringAsFixed(2)}',
+                        'PHP ${total.toStringAsFixed(2)}',
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,

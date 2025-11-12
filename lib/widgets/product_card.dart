@@ -18,9 +18,10 @@ class ProductCard extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Card(
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -48,28 +49,28 @@ class ProductCard extends StatelessWidget {
               flex: 2,
               child: Padding(
                 padding: const EdgeInsets.all(10.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    productName,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      productName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                  ),
+                    ),
                     const Spacer(),
-                  Text(
-                    '₱${price.toStringAsFixed(2)}',
-                    style: TextStyle(
+                    Text(
+                      'PHP ${price.toStringAsFixed(2)}',
+                      style: TextStyle(
                         fontSize: 15,
                         color: Colors.grey[800],
                         fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
                 ),
               ),
             ),

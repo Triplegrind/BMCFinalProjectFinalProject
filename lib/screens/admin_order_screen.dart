@@ -129,7 +129,7 @@ class _AdminOrderScreenState extends State<AdminOrderScreen> {
                   ),
                   subtitle: Text(
                     'User: $userId\n'
-                    'Items: $itemCount | Total: ₱${totalPrice.toStringAsFixed(2)} | Date: $formattedDate',
+                    'Items: $itemCount | Total: PHP ${totalPrice.toStringAsFixed(2)} | Date: $formattedDate',
                   ),
                   isThreeLine: true,
                   trailing: Chip(
